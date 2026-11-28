@@ -1,0 +1,219 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+hide empty members
+
+' ================= 领域实体（9 张表） =================
+class User {
+  +id : Long
+  +username : String
+  +passwordHash : String
+  +role : UserRole
+  +phone : String
+}
+class Movie {
+  +id : Long
+  +title : String
+  +genre : String
+  +durationMin : Integer
+  +status : MovieStatus
+}
+class CinemaHall {
+  +id : Long
+  +name : String
+  +hallType : HallType
+  +rows : Integer
+  +cols : Integer
+  +zoneRule : String
+}
+class Showing {
+  +id : Long
+  +startTime : LocalDateTime
+  +status : ShowingStatus
+  +priceType : PriceType
+  +priceParams : String
+}
+class Seat {
+  +id : Long
+  +rowNum : Integer
+  +colNum : Integer
+  +zone : SeatZone
+  +status : SeatState
+  +lockExpireAt : LocalDateTime
+  +lockUserId : Long
+  +{field} version : Long
+}
+class TicketOrder {
+  +id : Long
+  +orderNo : String
+  +pickupCode : String
+  +status : OrderState
+  +totalAmount : BigDecimal
+  +payTime : LocalDateTime
+  +checkinTime : LocalDateTime
+  +changeFromShowingId : Long
+}
+class OrderItem {
+  +id : Long
+  +priceSnapshot : BigDecimal
+  +validFlag : Boolean
+}
+class QueueRecord {
+  +id : Long
+  +rank : Integer
+  +status : QueueStatus
+}
+class Notification {
+  +id : Long
+  +type : String
+  +title : String
+  +content : String
+  +readFlag : Boolean
+}
+
+User "1" --> "*" TicketOrder : 下单
+User "1" --> "*" QueueRecord : 排队
+User "1" --> "*" Notification : 接收
+Movie "1" --> "*" Showing : 排片
+CinemaHall "1" --> "*" Showing : 场地
+Showing "1" *-- "48..50" Seat : 按模板生成
+Showing "1" --> "*" QueueRecord : 候补
+TicketOrder "1" *-- "1..*" OrderItem : 明细
+OrderItem "*" --> "1" Seat : 占座
+Seat "1" --> "0..1" TicketOrder : 有效票(valid_flag)
+
+' ================= 状态模式（座位 / 订单） =================
+interface SeatStatus
+class SeatFree {
+  +lock()
+}
+class SeatLocked {
+  +sell()
+  +releaseOnTimeout()
+  +releaseByAbandon()
+}
+class SeatSold {
+  +releaseByRefund()
+  +releaseByChange()
+}
+interface OrderStatus
+class Pending {
+  +pay()
+  +payFailed()
+  +cancel()
+}
+class Issued {
+  +checkIn()
+  +refund()
+  +changeShowing()
+}
+class CheckedIn
+class Refunded
+class Canceled
+Seat ..> SeatStatus : 状态委托
+SeatFree ..|> SeatStatus
+SeatLocked ..|> SeatStatus
+SeatSold ..|> SeatStatus
+TicketOrder ..> OrderStatus : 状态委托
+Pending ..|> OrderStatus
+Issued ..|> OrderStatus
+CheckedIn ..|> OrderStatus
+Refunded ..|> OrderStatus
+Canceled ..|> OrderStatus
+
+' ================= 策略模式（票价） =================
+interface PriceStrategy {
+  +type() : PriceType
+  +validate(params)
+  +calculate(zone, params) : BigDecimal
+}
+class OriginalPrice
+class MemberDiscount
+class ZonePricing
+class PriceStrategyResolver {
+  +resolve(type) : PriceStrategy
+}
+OriginalPrice ..|> PriceStrategy
+MemberDiscount ..|> PriceStrategy
+ZonePricing ..|> PriceStrategy
+PriceStrategyResolver o--> "3" PriceStrategy : 注册表
+Showing ..> PriceStrategyResolver : 计价
+
+' ================= 观察者模式（事件广播） =================
+class DomainEventPublisher {
+  +publish(event)
+}
+class NoticeSubscriber {
+  +onEvent(event)
+}
+class QueueCheckSubscriber {
+  +onSeatReleased(event)
+}
+DomainEventPublisher --> NoticeSubscriber : 同步同事务广播
+DomainEventPublisher --> QueueCheckSubscriber : 同步同事务广播
+NoticeSubscriber ..> Notification : 落库
+
+' ================= 命令模式（退票/改签） =================
+interface AftermarketCommand {
+  +execute()
+  +undo()
+}
+class RefundCommand
+class ChangeShowingCommand
+class CommandHistory {
+  +record(cmd)
+  +undoLast()
+}
+RefundCommand ..|> AftermarketCommand
+ChangeShowingCommand ..|> AftermarketCommand
+CommandHistory o--> "*" AftermarketCommand : 历史
+RefundCommand ..> TicketOrder : 操作
+ChangeShowingCommand ..> TicketOrder : 操作
+
+' ================= 工厂方法（座位模板） =================
+abstract class SeatMatrixFactory {
+  +createSeats(showing) : List<Seat>
+  +{abstract} zoneOf(row) : SeatZone
+}
+class ImaxSeatFactory {
+  -ROW_COUNT = 5
+  -COL_COUNT = 10
+}
+class StandardSeatFactory {
+  -ROW_COUNT = 6
+  -COL_COUNT = 8
+}
+ImaxSeatFactory --|> SeatMatrixFactory
+StandardSeatFactory --|> SeatMatrixFactory
+SeatMatrixFactory ..> Seat : 生成
+CinemaHall ..> SeatMatrixFactory : 模板来源
+
+' ================= 模板方法（支付流程） =================
+abstract class AbstractPayFlow {
+  +execute() : 骨架固定
+  #validate()
+  #callGateway()
+  #migrateState()
+  #broadcast()
+}
+class OnlinePayFlow
+class MockPayGateway {
+  +pay(orderId) : 结果（失败率可配）
+}
+OnlinePayFlow --|> AbstractPayFlow
+AbstractPayFlow --> MockPayGateway : 步骤②调用
+AbstractPayFlow ..> TicketOrder : 步骤③迁移
+AbstractPayFlow ..> DomainEventPublisher : 步骤④广播
+
+' ================= 单例（配置中心） =================
+class BookingConfig <<Singleton>> {
+  +lockDuration : Duration
+  +queueResponseLimit : Duration
+  +refundDeadline : Duration
+  +payFailRate : double
+  +maxSeatsPerOrder : int
+}
+AbstractPayFlow ..> BookingConfig : 读取配置
+Seat ..> BookingConfig : 锁定时长
+@enduml

@@ -1,0 +1,35 @@
+@startuml
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "观众" as A
+actor "检票员" as C
+actor "系统定时器" as T
+
+rectangle "C 订单售后与通知子系统" {
+  usecase "UC301\n查看我的订单" as UC301
+  usecase "UC302\n申请退票" as UC302
+  usecase "UC303\n申请改签" as UC303
+  usecase "UC304\n加入候补队列" as UC304
+  usecase "UC305\n候补递补" as UC305
+  usecase "UC306\n查看通知中心" as UC306
+  usecase "UC307\n检票核销" as UC307
+}
+
+A --> UC301
+A --> UC302
+A --> UC303
+A --> UC304
+A --> UC305
+A --> UC306
+C --> UC307
+T --> UC305
+
+UC302 ..> UC305 : <<include>>\n6a 候补递补检查
+UC305 ..> UC304 : <<include>>\n前置：已在候补队列
+UC302 ..> UC306 : <<include>>\n释放/退款站内通知
+note bottom of UC307
+  幂等（UC307-5a）：并发重复核销仅一次生效；
+  已检票为终态，拒绝退票/改签
+end note
+@enduml

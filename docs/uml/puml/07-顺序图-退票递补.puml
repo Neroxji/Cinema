@@ -1,0 +1,40 @@
+@startuml
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "退票观众" as A
+actor "候补观众" as Q
+participant "OrderRefundController\n(C 段接口)" as C
+participant "RefundCommand\n(命令模式)" as Cmd
+participant "DomainEventPublisher" as Pub
+participant "QueueCheckSubscriber\n(观察者)" as Sub
+participant "QueueService" as QS
+participant "SeatLockService" as Lock
+database "DB" as DB
+
+== 退票 UC302 ==
+A -> C : POST /api/orders/{id}/refund
+C -> Cmd : execute()
+Cmd -> DB : 校验：本人 / 已出票 / 未检票 / 未过开映前 2h(4b)
+alt 校验失败
+  Cmd --> A : 13001/13010 等业务码拒绝（状态不变）
+else 校验通过
+  Cmd -> DB : 订单→REFUNDED\norder_item.valid_flag → NULL（防双卖唯一索引释放）
+  Cmd -> DB : 座位→FREE\n广播 SeatReleasedEvent(REFUND)
+  Cmd -> Pub : RefundCompletedEvent → 模拟退款通知
+  Pub -> Sub : 触发候补递补检查(6a)
+end
+
+== 候补递补 UC305 ==
+alt 队列非空
+  Sub -> DB : 按 rank 取第一位候补\n发送递补邀请通知（凭据 Q{queueId}）
+  Q -> C : POST /api/queue/{id}/claim（时限 3 分钟内）
+  QS -> Lock : 锁定当前第一个空闲位\n创建 PENDING_PAYMENT 订单
+  Q -> C : POST /api/orders/{id}/pay → 出票
+else 队列为空（I10）
+  Sub -> DB : 无动作，座位直接可售
+end
+alt 第一位超时未确认（I9）
+  QS -> DB : @Scheduled 扫描邀请 created_at+3m\n→ EXPIRED 顺延第二位
+end
+@enduml

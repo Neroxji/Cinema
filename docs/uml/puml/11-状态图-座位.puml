@@ -1,0 +1,32 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+hide empty description
+
+state "空闲 FREE" as FREE
+state "锁定 LOCKED" as LOCKED
+state "已售 SOLD" as SOLD
+
+[*] --> FREE : 场次创建（UC103）\n按模板生成全部空闲座位
+
+FREE --> LOCKED : 选座（UC204）\n事务内条件更新 + @Version 乐观锁 version+1\n写 lock_expire_at / lock_user_id
+FREE --> LOCKED : 候补递补确认（UC305）\n为候补观众直接锁定
+FREE --> FREE : 超时未清理再选（UC204-4b）\n先"释放前复查"条件释放，再按空闲锁定
+
+LOCKED --> SOLD : 支付出票（UC205）\n生成 order_item（price_snapshot 快照）
+LOCKED --> FREE : 锁定超时释放（UC206）\n释放前复查 status=锁定 且已过期 → 条件更新
+LOCKED --> FREE : 观众主动放弃 / 改选\n清空 lock_user_id
+
+SOLD --> FREE : 退票（UC302）\norder_item.valid_flag → NULL\n广播释放事件 → 候补递补检查
+SOLD --> FREE : 改签（UC303）\n原场次座位释放，新场次重新锁座
+
+note right of SOLD
+  防双卖兜底：order_item 唯一索引
+  (seat_id, valid_flag)，退票置 NULL
+  使座位可重售（spec §4.4）
+end note
+note bottom of LOCKED
+  倒计时仅为展示：释放职责在
+  @Scheduled 扫描（UC206），不在前端
+end note
+@enduml

@@ -1,0 +1,35 @@
+@startuml
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "排片员" as S
+
+rectangle "A 排片与票价子系统" {
+  usecase "UC101\n录入影片信息" as UC101
+  usecase "UC102\n维护影厅座位模板" as UC102
+  usecase "UC103\n创建场次排片" as UC103
+  usecase "UC104\n下架影片/取消场次" as UC104
+  usecase "UC105\n配置票价策略" as UC105
+  usecase "生成场次座位矩阵\n（工厂方法）" as Gen
+}
+
+S --> UC101
+S --> UC102
+S --> UC103
+S --> UC104
+S --> UC105
+
+UC103 ..> Gen : <<include>>\n按模板生成全部"空闲"座位
+UC103 ..> UC105 : <<include>>\n场次挂接票价策略
+note right of UC103
+  扩展点（PRD UC103）：
+  2a 影厅时段冲突 → 拒绝并要求重选
+  3a 未配置策略 → 默认套用"全场原价"
+  5a 影片已下架 → 终止创建
+end note
+note right of UC105
+  扩展点（PRD UC105）：
+  3a 折扣系数∉(0,1)/分区价≤0 → 参数非法
+  6a 已出票订单价格快照不受影响
+end note
+@enduml

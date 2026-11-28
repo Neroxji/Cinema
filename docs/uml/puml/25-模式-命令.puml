@@ -1,0 +1,41 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Command @UseCase: UC302/303
+interface AftermarketCommand {
+  +execute()
+  +undo()
+}
+class RefundCommand {
+  execute：订单 REFUNDED/座位释放/退款事件
+  undo：恢复 ISSUED/明细/座位（座位被重售则拒绝）
+}
+class ChangeShowingCommand {
+  execute：原座释放 + 新场次重新出票 + 留痕
+  undo：换回原场次
+}
+class CommandHistory {
+  -stack : Deque<AftermarketCommand>
+  +record(cmd)
+  +undoLast()
+}
+class "AftermarketService（Receiver）" as Receiver {
+  +undoRefund(cmd)
+  +undoChange(cmd)
+}
+class "Controller（Invoker）" as Invoker {
+  POST /api/orders/{id}/refund
+  POST /api/orders/{id}/change
+}
+RefundCommand ..|> AftermarketCommand
+ChangeShowingCommand ..|> AftermarketCommand
+AftermarketCommand o-- Receiver : 依赖（合成复用）
+Invoker --> AftermarketCommand : 创建并执行
+Invoker --> CommandHistory : record 入栈
+CommandHistory ..> AftermarketCommand : undoLast 调 undo
+note bottom of RefundCommand
+  undo 为补偿语义（可撤销能力），
+  未暴露 HTTP 端点（守 spec 20 接口清单）
+end note
+@enduml

@@ -1,0 +1,62 @@
+@startuml
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+skinparam usecaseBorderColor #2c3e50
+actor "观众" as Audience
+actor "排片员" as Scheduler
+actor "检票员" as Checker
+actor "系统定时器" as Timer
+
+rectangle "电影票在线购票系统" {
+  package "A 排片与票价" {
+    usecase "UC101\n录入影片信息" as UC101
+    usecase "UC102\n维护影厅座位模板" as UC102
+    usecase "UC103\n创建场次排片" as UC103
+    usecase "UC104\n下架影片/取消场次" as UC104
+    usecase "UC105\n配置票价策略" as UC105
+  }
+  package "B 在线购票" {
+    usecase "UC201\n注册与登录" as UC201
+    usecase "UC202\n浏览影片与场次" as UC202
+    usecase "UC203\n查看实时座位图" as UC203
+    usecase "UC204\n选座锁座" as UC204
+    usecase "UC205\n支付出票" as UC205
+    usecase "UC206\n锁定超时释放" as UC206
+  }
+  package "C 订单售后与通知" {
+    usecase "UC301\n查看我的订单" as UC301
+    usecase "UC302\n申请退票" as UC302
+    usecase "UC303\n申请改签" as UC303
+    usecase "UC304\n加入候补队列" as UC304
+    usecase "UC305\n候补递补" as UC305
+    usecase "UC306\n查看通知中心" as UC306
+    usecase "UC307\n检票核销" as UC307
+  }
+}
+
+Scheduler --> UC101
+Scheduler --> UC102
+Scheduler --> UC103
+Scheduler --> UC104
+Scheduler --> UC105
+Audience --> UC201
+Audience --> UC202
+Audience --> UC203
+Audience --> UC204
+Audience --> UC205
+Audience --> UC301
+Audience --> UC302
+Audience --> UC303
+Audience --> UC304
+Audience --> UC305
+Audience --> UC306
+Checker --> UC307
+Timer --> UC206
+Timer --> UC305
+
+UC205 ..> UC204 : <<include>>\n前置：本人锁定座位
+UC204 ..> UC201 : <<include>>\n前置：已登录
+UC302 ..> UC305 : <<include>>\n退票触发候补递补检查
+@enduml

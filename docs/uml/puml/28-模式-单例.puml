@@ -1,0 +1,27 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Singleton @UseCase: UC204/206/302（配置中心）
+class BookingConfig <<Singleton>> {
+  +lockDuration : Duration\n（演示档 30s / mysql 档 15m）
+  +queueResponseLimit : Duration = 3m
+  +refundDeadline : Duration = 2h
+  +payFailRate : double\n（0=必成 / 1=必败 / (0,1)=随机）
+  +maxSeatsPerOrder : int = 4
+}
+class SeatLockService
+class LockExpireReleaseTask
+class RefundValidator
+class OnlinePayFlow
+SeatLockService ..> BookingConfig : 锁定时长
+LockExpireReleaseTask ..> BookingConfig : 扫描间隔
+RefundValidator ..> BookingConfig : 退票截止
+OnlinePayFlow ..> BookingConfig : 失败率/单笔上限
+note bottom of BookingConfig
+  @ConfigurationProperties("cinema.booking")
+  + @ConfigurationPropertiesScan：Spring 容器
+  天然单例；NFR2 全部业务时限可配置，
+  双档切换只改 yml 不改代码（profile 覆盖）
+end note
+@enduml

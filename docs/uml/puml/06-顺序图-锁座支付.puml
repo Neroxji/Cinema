@@ -1,0 +1,42 @@
+@startuml
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "观众" as A
+participant "SeatController\n(B 段接口)" as C
+participant "TicketBookingService" as Booking
+participant "SeatLockService" as Lock
+participant "OnlinePayFlow\n(AbstractPayFlow)" as Pay
+participant "MockPayGateway\n(失败率可配)" as GW
+participant "DomainEventPublisher" as Pub
+participant "NoticeSubscriber" as N
+database "H2 / MySQL" as DB
+
+== 锁座 UC204（spec §4 并发六步） ==
+A -> C : POST /api/showings/{id}/seats/lock\n(seatIds ≤ 4)
+C -> Booking : lockAndCreateOrder()
+Booking -> Lock : lockSeats(showingId, userId, seatIds)
+Lock -> DB : 步骤① 事务外预检\n目标座位均为 FREE？(快速失败)
+Lock -> DB : 步骤②③ 开启事务\n按 seat.id 升序逐行条件更新\nUPDATE...WHERE status=FREE AND version=?\n(version+1, 写 lock_expire_at/lock_user_id)
+alt 任一行影响 0 行 → 并发冲突
+  Lock --> A : 步骤③' 整体回滚\n10005 座位已被占用（有且仅有一个成功）
+else 全部锁定成功
+  Lock -> DB : INSERT ticket_order (PENDING_PAYMENT)\n唯一索引(order_no/pickup_code)兜底
+  Booking --> A : orderId + 锁定截止时间\n（演示档 30s / 正式档 15m，BookingConfig）
+end
+
+== 支付 UC205（模板方法骨架） ==
+A -> C : POST /api/orders/{id}/pay
+C -> Pay : execute() ①参数与状态校验
+Pay -> DB : 复查座位仍本人锁定且未超时(4a 前提)
+Pay -> GW : ②模拟支付
+alt 网关失败（UC205-3a）
+  GW --> Pay : FAIL
+  Pay --> A : 订单保持待支付\n座位维持锁定至倒计时结束
+else 网关成功
+  Pay -> DB : ③状态迁移：座位→SOLD\norder_item 落库(price_snapshot)\n订单→ISSUED / pickup_code 8位全库唯一
+  Pay -> Pub : ④广播 TicketIssuedEvent\n（同步同事务，回滚即通知回滚）
+  Pub -> N : 写站内通知(notification 落库)
+  Pay --> A : 出票成功 + 取票码
+end
+@enduml

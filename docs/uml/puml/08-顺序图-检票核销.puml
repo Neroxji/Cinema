@@ -1,0 +1,26 @@
+@startuml
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "检票员" as C
+participant "CheckinAdminController\n(@RequireRole CHECKER)" as Ctrl
+participant "CheckinService" as Svc
+database "DB" as DB
+
+== 检票核销 UC307（幂等） ==
+C -> Ctrl : POST /api/admin/checkin\n(orderNo 或 pickupCode 8 位)
+Ctrl -> Svc : 凭据检索订单
+Svc -> DB : SELECT 订单（展示场次/座位/状态）
+
+alt 订单为 ISSUED
+  Svc -> DB : 条件更新原子迁移\nUPDATE ticket_order SET status='CHECKED_IN',\ncheckin_time=now WHERE id=? AND status='ISSUED'
+  note right : 条件更新实现并发幂等（A8）：\n并发重复核销恰一次成功
+  Svc --> C : 「验票通过，欢迎入场」\n响应含 operator（操作员）+ 场次/座位
+else 订单为 PENDING_PAYMENT / REFUNDED
+  Svc --> C : 13007 / 13001 拒绝（状态不变）
+else 订单已 CHECKED_IN（重复核销）
+  Svc --> C : 13008 拒绝（幂等拒绝）
+else 场次已开映超过 30 分钟（3b）
+  Svc --> C : 13009 转人工处理提示
+end
+@enduml

@@ -1,0 +1,29 @@
+@startuml
+autonumber
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "排片员" as S
+participant "ShowingAdminController\n(@RequireRole SCHEDULER)" as Ctrl
+participant "PriceStrategyResolver\n(策略模式上下文)" as Res
+participant "PriceStrategy\n(OriginalPrice/MemberDiscount/ZonePricing)" as Stg
+database "DB" as DB
+actor "观众" as A
+
+== 配置/切换票价策略 UC105 ==
+S -> Ctrl : PUT /api/admin/showings/{id}/strategy\n(priceType + priceParams)
+Ctrl -> Stg : validate(priceParams)
+alt 参数非法（3a：折扣系数∉(0,1) / 分区价≤0）
+  Stg --> Ctrl : 11003 拒绝（HTTP 400），原策略继续生效
+else 参数合法
+  Ctrl -> DB : 更新 showing.price_type / price_params\n（即时生效；已出票订单 price_snapshot 不回溯）
+  Ctrl -> Res : 计算 examplePrices 示例价预览(UC105-4)
+  Res --> S : {"NORMAL":..,"GOLDEN":..}
+  Ctrl --> S : 保存成功 + 示例价
+end
+
+== 观众端即时生效 ==
+A -> Ctrl : GET /api/showings/{id}/seats\nPOST /api/showings/{id}/seats/lock
+Ctrl -> Res : 按新策略计算座位价格 / estimatedAmount
+Res --> A : 价格即时更新（UC105-6）
+note over Res : 扩展性（开闭原则）：\n新增策略只需新增一个 PriceStrategy 实现类\n并注册进 Resolver，不改既有代码
+@enduml

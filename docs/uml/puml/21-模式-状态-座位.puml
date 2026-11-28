@@ -1,0 +1,38 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: State（座位） @UseCase: UC204/205/206
+interface SeatStatus {
+  +lock(user, expireAt)
+  +sell(order)
+  +releaseOnTimeout()
+  +releaseByAbandon(user)
+  +releaseByRefund()
+  +releaseByChange()
+}
+class SeatFree {
+  仅 lock 合法（version+1，写锁定字段）
+}
+class SeatLocked {
+  +sell()：清锁定字段
+  release 前复查（过期/本人）
+}
+class SeatSold {
+  仅 releaseByRefund / releaseByChange 合法
+}
+class "Seat（Context）" as Seat {
+  +status : SeatState
+  +version : Long
+  +statusHandler() : SeatStatus
+}
+SeatFree --|> SeatStatus
+SeatLocked --|> SeatStatus
+SeatSold --|> SeatStatus
+Seat ..> SeatStatus : 行为委托
+note bottom of Seat
+  热路径（锁座/售出）走 SQL 条件更新，
+  与状态对象语义逐字等价（源码注释声明）；
+  状态类保证迁移合法性的单一事实源
+end note
+@enduml

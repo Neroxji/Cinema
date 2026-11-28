@@ -1,0 +1,26 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+node "观众浏览器" as Browser
+
+node "Docker Host（docker-compose，2 容器）" as Host {
+  node "cinema-app 容器\n(多阶段镜像: Maven 构建→JRE 运行)" as App {
+    artifact "Spring Boot 3.3.5\nJDK17 运行时, 端口 8080\nprofile = mysql" as SB
+  }
+  node "cinema-mysql 容器\n(mysql:8)" as My {
+    database "cinema 库\nutf8mb4, 端口 3306\nhealthcheck: mysqladmin ping" as DB
+  }
+}
+database "cinema-mysql-data\n(命名卷, 数据持久化)" as Vol
+
+Browser --> SB : HTTP :8080\n(观众端 index.html / 管理端 admin.html)
+SB --> DB : JDBC :3306\n(serverTimezone/utf8)
+DB .. Vol : 数据卷挂载
+
+note bottom of Host
+  备用路线 B（无 Docker，NFR3 一键演示）：
+  java -jar cinema-backend.jar
+  → 内嵌 H2 文件库 backend/data/booking.mv.db
+  （与路线 A 共用同一份 schema.sql）
+end note
+@enduml

@@ -1,0 +1,33 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Template Method @UseCase: UC205
+abstract class AbstractPayFlow {
+  +{method} execute() «final：骨架固定»
+  #validate() «钩子①参数与状态校验»
+  #callGateway() «钩子②模拟网关»
+  #migrateState() «钩子③状态迁移与明细落库»
+  #broadcast() «钩子④事件广播»
+}
+class OnlinePayFlow {
+  ①复查座位本人锁定未超时(4a)
+  ③座位→SOLD/订单→ISSUED/快照/取票码
+  ④TicketIssuedEvent
+}
+class MockPayGateway {
+  +pay() : 失败率可配
+  0=必成 / 1=必败 / (0,1)=随机
+}
+class PayTxRunner {
+  主事务 + 作废补记事务（4a/5a）
+}
+OnlinePayFlow --|> AbstractPayFlow
+AbstractPayFlow --> MockPayGateway : 步骤②
+AbstractPayFlow ..> PayTxRunner : 事务边界
+note bottom of AbstractPayFlow
+  骨架固定 = 校验→网关→迁移→广播；
+  失败分支：3a 网关失败保持待支付 /
+  4a 作废+模拟退款 / 5a 事务回滚无脏数据
+end note
+@enduml

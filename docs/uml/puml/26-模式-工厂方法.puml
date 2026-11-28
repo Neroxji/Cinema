@@ -1,0 +1,32 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Factory Method @UseCase: UC102/103
+abstract class SeatMatrixFactory {
+  +createSeats(showing) : List<Seat>
+  #zoneOf(row) : SeatZone «工厂方法钩子»
+  #buildSeat(showing, row, col, zone)
+}
+class ImaxSeatFactory {
+  ROW_COUNT = 5, COL_COUNT = 10（50 座）
+  第 2~4 排 = GOLDEN 黄金区（30 座）
+}
+class StandardSeatFactory {
+  ROW_COUNT = 6, COL_COUNT = 8（48 座）
+  全部 NORMAL 区
+}
+class Seat {
+  +rowNum / +colNum
+  +zone : SeatZone
+  +status = FREE
+}
+ImaxSeatFactory --|> SeatMatrixFactory
+StandardSeatFactory --|> SeatMatrixFactory
+SeatMatrixFactory ..> Seat : 生成座位矩阵
+note bottom of SeatMatrixFactory
+  使用方：HallAdmin(UC102)、ShowingAdmin(UC103)、
+  DataSeeder（种子数据）——同一模板同一口径；
+  新增厅型（如 4D 厅）只需新增一个子类
+end note
+@enduml

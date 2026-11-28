@@ -1,0 +1,34 @@
+@startuml
+left to right direction
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+actor "观众" as A
+actor "系统定时器" as T
+
+rectangle "B 在线购票子系统" {
+  usecase "UC201\n注册与登录" as UC201
+  usecase "UC202\n浏览影片与场次" as UC202
+  usecase "UC203\n查看实时座位图\n（3 秒轮询）" as UC203
+  usecase "UC204\n选座锁座" as UC204
+  usecase "UC205\n支付出票" as UC205
+  usecase "UC206\n锁定超时释放" as UC206
+}
+
+A --> UC201
+A --> UC202
+A --> UC203
+A --> UC204
+A --> UC205
+T --> UC206
+
+UC204 ..> UC201 : <<include>>\n前置：已登录
+UC204 ..> UC203 : <<include>>\n查看座位图
+UC205 ..> UC204 : <<include>>\n前置：本人"锁定"座位
+UC206 ..> UC205 : <<extend>>\n4a 支付与释放并发时支付作废
+note bottom of UC204
+  并发核心（NFR1）：
+  事务外预检 → 事务内按 seat.id 升序
+  条件更新（乐观锁 @Version）
+  → 唯一索引兜底 → 提交
+end note
+@enduml

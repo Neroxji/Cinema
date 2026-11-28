@@ -1,0 +1,38 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Strategy @UseCase: UC105/204/205
+interface PriceStrategy {
+  +type() : PriceType
+  +validate(params) : 校验(UC105-3a)
+  +calculate(zone, params) : BigDecimal
+}
+class OriginalPrice {
+  全场原价：params = {"basePrice":38}
+}
+class MemberDiscount {
+  会员日 8 折：params = {"basePrice":40,"discount":0.8}
+}
+class ZonePricing {
+  分区计价：params = {"goldenPrice":45,"normalPrice":35}
+}
+class PriceStrategyResolver {
+  -strategies : Map<PriceType, PriceStrategy>
+  +resolve(type)
+  +calculate(showing, zone)
+}
+class Showing {
+  +priceType : PriceType
+  +priceParams : String
+}
+OriginalPrice ..|> PriceStrategy
+MemberDiscount ..|> PriceStrategy
+ZonePricing ..|> PriceStrategy
+PriceStrategyResolver o--> "3" PriceStrategy : 策略注册表
+Showing ..> PriceStrategyResolver : 运行时按 priceType 计价
+note bottom of PriceStrategyResolver
+  开闭原则：新增"节假日策略"只需新增一个
+  PriceStrategy 实现类并注册，零修改既有代码
+end note
+@enduml

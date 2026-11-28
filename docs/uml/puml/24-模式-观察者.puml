@@ -1,0 +1,45 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: Observer @UseCase: UC205/302/305/306
+interface EventListener {
+  +onApplicationEvent(event)
+}
+class DomainEventPublisher {
+  -publisher : ApplicationEventPublisher
+  +publish(event) : 同步同事务广播
+}
+class NoticeSubscriber {
+  +onEvent() : 写 notification 表
+  订阅：出票/释放/递补/退款 全部 4 类
+}
+class QueueCheckSubscriber {
+  +onSeatReleased() : 候补递补检查
+  订阅：SeatReleasedEvent
+}
+class TicketIssuedEvent {
+  出票成功（UC205）
+}
+class SeatReleasedEvent {
+  座位释放（退票/超时/主动放弃/改签）
+}
+class QueueMatchedEvent {
+  递补成功（UC305）
+}
+class RefundCompletedEvent {
+  退款到账（UC302）
+}
+EventListener <|.. NoticeSubscriber
+EventListener <|.. QueueCheckSubscriber
+DomainEventPublisher o--> "*" EventListener : 事件广播
+DomainEventPublisher ..> TicketIssuedEvent : 发布
+DomainEventPublisher ..> SeatReleasedEvent : 发布
+DomainEventPublisher ..> QueueMatchedEvent : 发布
+DomainEventPublisher ..> RefundCompletedEvent : 发布
+NoticeSubscriber ..> EventListener
+note bottom of DomainEventPublisher
+  同步同事务广播：发布方事务回滚则
+  通知一并回滚（I6 无脏数据证据）
+end note
+@enduml

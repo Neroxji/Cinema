@@ -1,0 +1,71 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+
+package "com.cinema（Spring Boot 单体，Maven 单工程）" {
+
+  package "controller（接入层）" {
+    [controller.admin\n影片/影厅/场次/核销] as CtlAdmin
+    [controller.auth\n注册/登录] as CtlAuth
+    [controller.audience\n影片/座位/锁座/支付/订单/候补/通知] as CtlAud
+  }
+
+  package "service（业务层，A/B/C 模块）" {
+    package "A 排片票价" {
+      [service.admin\n含策略三件套 PriceStrategy*] as SvcA
+    }
+    package "B 在线购票" {
+      [service.purchase\nSeatLockService/AbstractPayFlow/TicketBookingService] as SvcB
+    }
+    package "C 订单售后" {
+      [service.aftermarket\n命令模式件/CheckinService/QueueService] as SvcC
+    }
+    [service.auth] as SvcAuth
+  }
+
+  package "model（领域层）" {
+    [实体 ×9 + 枚举] as Model
+    [model.state\n状态机：SeatStatus/OrderStatus 及实现] as State
+  }
+
+  package "repository（持久层）" {
+    [JPA Repositories ×9] as Repo
+  }
+
+  package "common（公共层）" {
+    [ApiResponse/ErrorCode/全局异常] as Common
+    [common.event\nDomainEventPublisher/订阅者/4 类事件] as Event
+    [common.factory\n座位模板工厂三件套] as Factory
+    [Session 上下文/密码哈希] as WebUtil
+  }
+
+  package "config（配置）" {
+    [BookingConfig(单例)/AuthInterceptor/DataSeeder] as Config
+  }
+
+  package "task（定时任务）" {
+    [LockExpireReleaseTask\n超时释放(UC206)/递补超时顺延] as Task
+  }
+}
+
+CtlAdmin ..> SvcA
+CtlAdmin ..> SvcC
+CtlAud ..> SvcB
+CtlAud ..> SvcC
+CtlAuth ..> SvcAuth
+SvcA ..> Repo
+SvcB ..> Repo
+SvcC ..> Repo
+SvcA ..> Model
+SvcB ..> Model
+SvcC ..> Model
+SvcA ..> Factory
+SvcB ..> Event
+SvcC ..> Event
+SvcAuth ..> Common
+Config ..> Common
+Task ..> Repo
+Task ..> Event
+State ..> Common
+@enduml

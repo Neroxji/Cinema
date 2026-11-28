@@ -1,0 +1,32 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+hide empty description
+
+state "待支付 PENDING_PAYMENT" as PENDING
+state "已出票 ISSUED" as ISSUED
+state "已检票 CHECKED_IN" as CHECKED_IN
+state "已退票 REFUNDED" as REFUNDED
+state "已取消 CANCELED" as CANCELED
+
+[*] --> PENDING : 创建订单\n（UC204 锁座成功）
+
+PENDING --> ISSUED : 支付成功（UC205）\n座位→已售 / 快照明细 / 生成取票码 / 广播出票事件
+PENDING --> PENDING : 支付失败（UC205-3a）\n座位维持锁定至倒计时结束
+PENDING --> CANCELED : 锁定超时（UC206）\n座位→空闲 / 广播释放事件
+PENDING --> CANCELED : 观众改选放弃\n释放残留锁定
+
+ISSUED --> CHECKED_IN : 检票核销（UC307）\n记录核销时间与操作员【终态】
+ISSUED --> REFUNDED : 退票（UC302）\n座位→空闲 / 模拟退款 / 触发候补递补
+ISSUED --> ISSUED : 改签（UC303）\n原座位释放 + 新场次重新锁座出票\n留痕 change_from_showing_id（每单限 1 次）
+
+CHECKED_IN --> [*]
+REFUNDED --> [*]
+CANCELED --> [*]
+
+note bottom of CHECKED_IN
+  终态规则（spec §3.1）：
+  已检票 / 已退票 / 已取消 拒绝一切迁移
+  核销幂等：并发重复核销仅一次生效（UC307-5a）
+end note
+@enduml

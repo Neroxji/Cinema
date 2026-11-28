@@ -1,0 +1,48 @@
+@startuml
+skinparam dpi 150
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+' @Pattern: State（订单） @UseCase: UC205/302/307
+interface OrderStatus {
+  +pay()
+  +payFailed()
+  +cancel()
+  +checkIn()
+  +refund()
+  +changeShowing()
+}
+class Pending {
+  pay → ISSUED（记 payTime）
+  payFailed → 自环（座位维持锁定）
+  cancel → CANCELED
+}
+class Issued {
+  checkIn → CHECKED_IN（终态）
+  refund → REFUNDED（座位释放+退款）
+  changeShowing → 自迁移（限 1 次）
+}
+class CheckedIn {
+  终态：6 事件全拒绝
+}
+class Refunded {
+  终态：6 事件全拒绝
+}
+class Canceled {
+  终态：6 事件全拒绝
+}
+class "TicketOrder（Context）" as Order {
+  +status : OrderState
+  +payTime / checkinTime
+  +changeFromShowingId
+}
+Pending ..|> OrderStatus
+Issued ..|> OrderStatus
+CheckedIn ..|> OrderStatus
+Refunded ..|> OrderStatus
+Canceled ..|> OrderStatus
+Order ..> OrderStatus : 行为委托
+note bottom of Order
+  非法迁移抛 IllegalStateTransitionException
+  （U2 共 14 条非法路径全部断言拒绝）
+end note
+@enduml
