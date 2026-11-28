@@ -24,5 +24,7 @@ public enum PriceType {
     /** 会员日 8 折（计价预设，不涉及会员账户体系）。 */
     MEMBER_DISCOUNT,
     /** 分区计价（黄金区/普通区）。 */
-    ZONE_PRICING
+    ZONE_PRICING,
+    /** 节假日溢价（课程验证活动新增，演示开闭原则，非 UC105 三档预设）。 */
+    HOLIDAY
 }
